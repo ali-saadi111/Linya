@@ -2,7 +2,7 @@
 
 Faster-Whisper → QuickMT → Piper on a computer with an NVIDIA card. Speech recognition and translation run on the card in FP16, the voice on the processor. Linya asks it first and uses Gemini for everything else.
 
-**Gemini stays in use** for languages QuickMT doesn't have, for Arabic dialects (QuickMT only writes standard Arabic), for the notes after a call, and whenever this service is off or still loading.
+**Gemini stays in use** for languages QuickMT doesn't have, for Arabic dialects as long as Google answers (QuickMT only writes standard Arabic), for the notes after a call, and whenever this service is off or still loading.
 
 ## Windows
 

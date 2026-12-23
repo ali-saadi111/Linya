@@ -3,7 +3,7 @@
 import { interpret as google } from "./gemini.mjs";
 
 const HOST = (process.env.LOCAL_VOICE_URL || "").replace(/\/$/, "");
-// QuickMT only knows standard Arabic, so whoever picked a dialect keeps Google.
+// QuickMT only knows standard Arabic, so whoever picked a dialect keeps Google, as long as Google answers.
 const SKIP = new Set((process.env.LOCAL_VOICE_SKIP ?? "ar-LB,ar-SY,ar-EG,ar-SA,ar-IQ,ar-MA").split(",").map((s) => s.trim()).filter(Boolean));
 const base = (c) => c.split("-")[0];
 let can = null, off = 0, asking = null; // what it can do, and until when it is left alone
@@ -27,30 +27,35 @@ async function ready() {
     .catch((e) => { rest(e); return null; }).finally(() => { asking = null; });
   return asking;
 }
-const fits = (h, from, to) => h.reads.has(base(from)) && !SKIP.has(from) && to.every((c) => h.reads.has(base(c)) && !h.not.has(c) && !SKIP.has(c));
+const fits = (h, from, to) => h.reads.has(base(from)) && to.every((c) => h.reads.has(base(c)) && !h.not.has(c));
 
 /** The same question and answer as in gemini.mjs. */
 export async function interpret(q) {
-  const { from, to, words = [], pcm, text, draft, signal } = q, codes = to.map((t) => t.code), h = await ready();
-  if (h && fits(h, from.lang, codes)) {
-    const limit = AbortSignal.timeout(draft ? 2500 : 5000);
-    try {
-      const body = { lang: from.lang, to: codes, draft: !!draft, words: words.map((w) => w.replace(/ \(.*\)$/, "")), ...(pcm ? { pcm: Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength).toString("base64") } : { text }) };
-      const r = await (await ask("/interpret", body, signal ? AbortSignal.any([signal, limit]) : limit)).json();
-      if (process.env.LOG_DELAY) console.log(`local voice: ${r.ms.hear} ms to hear, ${r.ms.translate} ms to translate`);
-      return r;
-    } catch (e) {
-      if (signal?.aborted) throw e;
-      rest(e);
-    }
+  const h = await ready(), codes = q.to.map((t) => t.code);
+  if (!h || !fits(h, q.from.lang, codes)) return google(q);
+  if (![q.from.lang, ...codes].some((c) => SKIP.has(c))) return (await own(q, codes)) ?? google(q);
+  try { return await google(q.draft ? q : { ...q, signal: AbortSignal.any([q.signal, AbortSignal.timeout(7000)].filter(Boolean)) }); }
+  catch (e) { const r = q.signal?.aborted || q.draft ? null : await own(q, codes); if (r) return r; throw e; }
+}
+/** Null when it couldn't help. */
+async function own({ from, words = [], pcm, text, draft, signal }, codes) {
+  const limit = AbortSignal.timeout(draft ? 2500 : 5000);
+  try {
+    const body = { lang: from.lang, to: codes, draft: !!draft, words: words.map((w) => w.replace(/ \(.*\)$/, "")), ...(pcm ? { pcm: Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength).toString("base64") } : { text }) };
+    const r = await (await ask("/interpret", body, signal ? AbortSignal.any([signal, limit]) : limit)).json();
+    if (process.env.LOG_DELAY) console.log(`local voice: ${r.ms.hear} ms to hear, ${r.ms.translate} ms to translate`);
+    return r;
+  } catch (e) {
+    if (signal?.aborted) throw e;
+    rest(e);
+    return null;
   }
-  return google(q);
 }
 
 /** Someone waits for a call: the models are loaded before the first sentence. */
 export async function warm(langs, aloud) {
   if (!(await ready())) return;
-  await ask("/warm", { langs: [...new Set(["en", ...langs.filter((c) => !SKIP.has(c))])], say: aloud, voices: langs }, AbortSignal.timeout(3000)).catch(rest);
+  await ask("/warm", { langs: [...new Set(["en", ...langs])], say: aloud, voices: langs }, AbortSignal.timeout(3000)).catch(rest);
 }
 
 /** One line as sound (MP3, base64), or null. Then the listener's browser reads it with its own voice. */
