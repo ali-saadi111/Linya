@@ -1,0 +1,33 @@
+services:
+  linya:
+    build: .
+    env_file: .env
+    restart: unless-stopped
+    ports: ["127.0.0.1:3000:3000"]   # only this server can reach it directly
+    volumes: ["minutes:/app/.data"]
+
+  # Carries calls on networks that block direct connections, such as many mobile ones.
+  relay:
+    image: coturn/coturn:4.6
+    restart: unless-stopped
+    network_mode: host
+    command: >-
+      -n --log-file=stdout --no-cli --fingerprint --use-auth-secret --static-auth-secret=${TURN_SECRET:?run start.sh first} --realm=${DOMAIN:?run start.sh first}
+      --listening-ip=${RELAY_IP:?run start.sh first} --relay-ip=${RELAY_IP} ${RELAY_PUBLIC:-}
+      --listening-port=3478 --min-port=49160 --max-port=49660 --no-tls --no-dtls --no-multicast-peers --user-quota=40 --total-quota=480
+      --denied-peer-ip=0.0.0.0-0.255.255.255 --denied-peer-ip=10.0.0.0-10.255.255.255 --denied-peer-ip=100.64.0.0-100.127.255.255 --denied-peer-ip=127.0.0.0-127.255.255.255
+      --denied-peer-ip=169.254.0.0-169.254.255.255 --denied-peer-ip=172.16.0.0-172.31.255.255 --denied-peer-ip=192.168.0.0-192.168.255.255
+
+  # HTTPS. Left out when this server already has nginx, Caddy or Apache.
+  caddy:
+    image: caddy:2
+    profiles: ["https"]
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment: { DOMAIN: "${DOMAIN:-localhost}" }
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "certs:/data"]
+    depends_on: [linya]
+
+volumes:
+  minutes:
+  certs:
