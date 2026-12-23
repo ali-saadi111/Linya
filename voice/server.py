@@ -1,4 +1,5 @@
 """Linya's own interpreter for a computer with an NVIDIA card: Faster-Whisper -> QuickMT -> Piper.
+Arabic is translated by NLLB, which knows its dialects, and Levantine has a voice of its own.
 
 Speech recognition and translation run on the card in FP16, the voice runs on the processor.
 Nothing that is said is stored or logged. Settings (environment, or a .env file next to this one):
@@ -42,9 +43,15 @@ MAX_BODY = 4_000_000
 
 # QuickMT translates to and from English, so Polish -> Arabic is two steps.
 MT = set("ar bn cs da de el es fa fr he hi hu id is it ja ko lv pl pt ro ru sv th tr uk ur vi zh".split()) | {"en"}
+# NLLB goes straight from any of these to any Arabic and back. Its license is CC BY-NC: not for commercial use.
+NLLB = {"ar": "arb_Arab", "ar-LB": "apc_Arab", "ar-SY": "apc_Arab", "ar-EG": "arz_Arab", "ar-SA": "ars_Arab", "ar-IQ": "acm_Arab", "ar-MA": "ary_Arab",
+        "bn": "ben_Beng", "cs": "ces_Latn", "da": "dan_Latn", "de": "deu_Latn", "el": "ell_Grek", "en": "eng_Latn", "es": "spa_Latn", "fa": "pes_Arab", "fr": "fra_Latn", "he": "heb_Hebr",
+        "hi": "hin_Deva", "hu": "hun_Latn", "id": "ind_Latn", "is": "isl_Latn", "it": "ita_Latn", "ja": "jpn_Jpan", "ko": "kor_Hang", "lv": "lvs_Latn", "pl": "pol_Latn", "pt": "por_Latn",
+        "ro": "ron_Latn", "ru": "rus_Cyrl", "sv": "swe_Latn", "th": "tha_Thai", "tr": "tur_Latn", "uk": "ukr_Cyrl", "ur": "urd_Arab", "vi": "vie_Latn", "zh": "zho_Hans"}
+LEVANTINE = ("oddadmix/tiny-voca-neural-levantine-code-switching", "93f7e81a68d6e23e170ef2da92b5568778fd2e09")  # it brings its own code, so exactly this version
 NOT_WRITTEN = {"zh-Hant"}  # QuickMT writes simplified characters
 VOICES = {
-    "ar": "ar_JO-kareem-medium", "bn": "bn_BD-google-medium", "cs": "cs_CZ-jirka-medium", "da": "da_DK-talesyntese-medium", "de": "de_DE-thorsten-medium",
+    "ar": "ar_JO-kareem-medium", "ar-LB": "levantine", "ar-SY": "levantine", "bn": "bn_BD-google-medium", "cs": "cs_CZ-jirka-medium", "da": "da_DK-talesyntese-medium", "de": "de_DE-thorsten-medium",
     "el": "el_GR-rapunzelina-medium", "en": "en_US-lessac-medium", "es": "es_ES-davefx-medium", "fa": "fa_IR-amir-medium", "fr": "fr_FR-siwis-medium",
     "he": "he_IL-saspeech-medium", "hi": "hi_IN-pratham-medium", "hu": "hu_HU-anna-medium", "id": "id_ID-news_tts-medium", "is": "is_IS-salka-medium",
     "it": "it_IT-paola-medium", "ja": "ja_JP-hi_fi_captain-medium", "ko": "ko_KR-kss-medium", "lv": "lv_LV-aivars-medium", "pl": "pl_PL-gosia-medium",
@@ -136,7 +143,49 @@ class QuickMT:
         return [self.tgt.decode(r.hypotheses[0]).strip() for r in found]
 
 
+ZLOTY = re.compile(r"\b(złot(y|e|ych|ego|ówki|ówek)|zł|pln|zlot(y|ys))\b", re.I)
+
+
+class Nllb:
+    def __init__(self):
+        words = hf_hub_download("facebook/nllb-200-distilled-1.3B", "sentencepiece.bpe.model")
+        self.words = sentencepiece.SentencePieceProcessor(model_file=words)
+        self.model = ctranslate2.Translator(fetch("OpenNMT/nllb-200-distilled-1.3B-ct2-int8"), device="cuda", compute_type="int8_float16")
+        self(["1."], "en", "ar", 1)
+
+    def __call__(self, sentences, src, tgt, beam):
+        code = lambda c: NLLB.get(c) or NLLB[base(c)]
+        # Whoever picked plain Arabic still talks the way people talk, and the Levantine setting understands both.
+        heard = "apc_Arab" if src == "ar" else code(src)
+        # It turns zlotys into dollars, but gets euros right, so they travel as euros.
+        swap = [base(tgt) == "ar" and bool(ZLOTY.search(s)) and not re.search(r"euro|eur\b|€", s, re.I) for s in sentences]
+        sentences, said = [ZLOTY.sub("euro", s) if w else s for s, w in zip(sentences, swap)], sentences
+        rows = [[heard] + self.words.encode(s, out_type=str) + ["</s>"] for s in sentences]
+        found = self.model.translate_batch(rows, target_prefix=[[code(tgt)]] * len(rows), beam_size=beam, max_decoding_length=256, no_repeat_ngram_size=6)
+        out = [re.sub(r"\s+([?.!,:;؟،])", r"\1", self.words.decode(r.hypotheses[0][1:])).strip() for r in found]
+        out = [re.sub("يورو", "زلوتي", o) if w else o for o, w in zip(out, swap)]
+        if code(tgt) == "apc_Arab":  # "and when" comes out as "and where"
+            out = [re.sub(r"\b(و?)[أا]ين\b", r"\1أيمتا", o) if re.search(r"\b(kiedy|when)\b", s, re.I) and not re.search(r"\b(gdzie|dokąd|skąd|where)\b", s, re.I) else o for o, s in zip(out, said)]
+        return out
+
+
+class Levantine:
+    rate = 24000
+
+    def __init__(self):
+        d = snapshot_download(LEVANTINE[0], revision=LEVANTINE[1], allow_patterns=["code/*", "phonemizer/*", "espeak-ng-data/*", "onnx/*", "*.jsonl", "config.json"])
+        os.environ["DIZIONE_DATA"] = str(Path(d) / "phonemizer")
+        sys.path.insert(0, str(Path(d) / "code"))
+        import tiny_voca_neural_onnx as tvo
+        self.tvo, self.model, self.lock = tvo, tvo.load(str(Path(d) / "onnx" / "model.onnx"), threads=4), threading.Lock()
+        self("مرحبا")
+
+    def __call__(self, text):
+        with self.lock: return (self.tvo.speak(self.model, text, "lv_male") * 32767).astype(np.int16)
+
+
 def make_voice(name):
+    if name == "levantine": return Levantine()
     lang, speaker, quality = name.split("-")
     path = f"{lang.split('_')[0]}/{lang}/{speaker}/{quality}/{name}.onnx"
     files = [hf_hub_download("rhasspy/piper-voices", path + end) for end in ("", ".json")]
@@ -144,6 +193,7 @@ def make_voice(name):
 
 
 whisper = lambda: shelf.take(("whisper",), make_whisper)
+nllb = lambda: shelf.take(("nllb",), Nllb)
 quickmt = lambda s, t: shelf.take(("quickmt", s, t), lambda: QuickMT(s, t))
 voice_of = lambda code: VOICES.get(code) or VOICES.get(base(code))
 steps = lambda s, t: [] if s == t else [(s, t)] if "en" in (s, t) else [(s, "en"), ("en", t)]
@@ -159,10 +209,14 @@ def sentences(text):
 
 
 def translate(text, src, targets, beam):
-    """{code: text}. Every language is reached through English, which is worked out once."""
+    """{code: text}. Arabic is one step, everything else goes through English, which is worked out once."""
+    lang, src = src, base(src)
     known = {src: sentences(text)}
     out = {}
     for code in targets:
+        if "ar" in (src, base(code)):
+            out[code] = ("" if base(code) in ("zh", "ja", "th") else " ").join(nllb()(known[src], lang, code, beam))
+            continue
         for a, b in steps(src, base(code)):
             if b not in known: known[b] = quickmt(a, b)(known[a], beam)
         out[code] = ("" if base(code) in ("zh", "ja", "th") else " ").join(known[base(code)])
@@ -185,7 +239,7 @@ def interpret(q):
     t0 = time.perf_counter()
     text = q["text"].strip() if q.get("text") else hear(base64.b64decode(q["pcm"]), q["lang"], q.get("words") or [], draft)
     t1 = time.perf_counter()
-    out = translate(text, src, targets, 1 if draft else 5) if text else None
+    out = translate(text, q["lang"], targets, 1 if draft else 4) if text else None
     ms = {"hear": round((t1 - t0) * 1000), "translate": round((time.perf_counter() - t1) * 1000)}
     return {"heard": text, "out": out, "done": not re.search(r"(\.\.\.|…|[,،、\-–])$", text), "ms": ms}
 
@@ -194,9 +248,12 @@ def say(q):
     name = voice_of(q["lang"])
     if not name: raise ValueError("language")
     voice = shelf.take(("voice", name), lambda: make_voice(name))
-    chunks = list(voice.synthesize(q["text"][:1500]))
-    if not chunks: raise ValueError("nothing to say")
-    rate, pcm = chunks[0].sample_rate, np.concatenate([np.frombuffer(c.audio_int16_bytes, np.int16) for c in chunks])
+    text = q["text"][:1500]
+    if not re.search(r"\w", text): raise ValueError("nothing to say")
+    if name == "levantine": rate, pcm = voice.rate, voice(text)
+    else:
+        chunks = list(voice.synthesize(text))
+        rate, pcm = chunks[0].sample_rate, np.concatenate([np.frombuffer(c.audio_int16_bytes, np.int16) for c in chunks])
     buf = io.BytesIO()
     with av.open(buf, "w", format="mp3") as f:
         s = f.add_stream("libmp3lame", rate=rate); c = s.codec_context; c.bit_rate = 64_000; c.layout = "mono"
@@ -214,6 +271,8 @@ def warm(q):
     shelf.order(("whisper",), make_whisper)
     for a in langs:
         for b in langs:
+            if base(a) == base(b): continue
+            if "ar" in (base(a), base(b)): shelf.order(("nllb",), Nllb); continue
             for s, t in steps(base(a), base(b)): shelf.order(("quickmt", s, t), lambda s=s, t=t: QuickMT(s, t))
     for n in {voice_of(c) for c in q.get("voices", [])} - {None} if q.get("say") else (): shelf.order(("voice", n), lambda n=n: make_voice(n))
     return {}
@@ -256,8 +315,13 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
 
+class Server(ThreadingHTTPServer):
+    def handle_error(self, request, address):
+        if not isinstance(sys.exc_info()[1], OSError): super().handle_error(request, address)  # Linya hung up: nothing to report
+
+
 if __name__ == "__main__":
     if len(TOKEN) < 16: sys.exit("VOICE_TOKEN is missing or too short.")
     threading.Thread(target=shelf.tidy, daemon=True).start()
     print(f"Linya voice is listening on 127.0.0.1:{PORT}", flush=True)
-    ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
+    Server(("127.0.0.1", PORT), Handler).serve_forever()

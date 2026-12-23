@@ -5,3 +5,5 @@ piper-tts==1.9.2
 huggingface-hub
 nvidia-cublas-cu12; platform_machine != "arm64"
 nvidia-cudnn-cu12>=9; platform_machine != "arm64"
+catt-tashkeel==1.0.2
+espeakng-loader==0.2.4

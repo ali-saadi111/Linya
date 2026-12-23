@@ -3,8 +3,8 @@
 import { interpret as google } from "./gemini.mjs";
 
 const HOST = (process.env.LOCAL_VOICE_URL || "").replace(/\/$/, "");
-// QuickMT only knows standard Arabic, so whoever picked a dialect keeps Google, as long as Google answers.
-const SKIP = new Set((process.env.LOCAL_VOICE_SKIP ?? "ar-LB,ar-SY,ar-EG,ar-SA,ar-IQ,ar-MA").split(",").map((s) => s.trim()).filter(Boolean));
+// These Arabic dialects were not tested well enough yet, so they keep Google, as long as Google answers.
+const SKIP = new Set((process.env.LOCAL_VOICE_SKIP ?? "ar-EG,ar-SA,ar-IQ,ar-MA").split(",").map((s) => s.trim()).filter(Boolean));
 const base = (c) => c.split("-")[0];
 let can = null, off = 0, asking = null; // what it can do, and until when it is left alone
 

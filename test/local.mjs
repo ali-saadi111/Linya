@@ -18,8 +18,8 @@ const { interpret, speak } = await import("../server/local.mjs");
 const say = (from, ...to) => interpret({ from: { name: "A", lang: from, language: from }, to: to.map((code) => ({ code, language: code, names: ["B"] })), words: ["Hadi (a friend)"], history: [], text: "hello", signal: AbortSignal.timeout(8000) });
 try {
   let r = await say("pl", "en", "ar"); assert.deepEqual(r.out, { en: "own en", ar: "own ar" }); assert.deepEqual(got.at(-1).words, ["Hadi"]); assert.equal(asked.length, 0, "Google hears nothing");
-  await say("pl", "ar-LB"); assert.equal(asked.length, 1, "dialects stay with Google"); await say("pl", "sw"); assert.equal(asked.length, 2, "so do languages it doesn't have"); await say("en", "zh-Hant"); assert.equal(asked.length, 3);
-  behave.status = Object.fromEntries(["gemini-helium", "gemini-3.8-flash", "gemini-3.6-flash"].map((k) => [k, [429, "quota"]])); r = await say("ar-LB", "pl"); assert.equal(r.out.pl, "own pl", "when Google refuses, a dialect is better than nothing"); behave.status = {};
+  await say("pl", "ar-EG"); assert.equal(asked.length, 1, "some dialects stay with Google"); await say("pl", "sw"); assert.equal(asked.length, 2, "so do languages it doesn't have"); await say("en", "zh-Hant"); assert.equal(asked.length, 3);
+  behave.status = Object.fromEntries(["gemini-helium", "gemini-3.8-flash", "gemini-3.6-flash"].map((k) => [k, [429, "quota"]])); r = await say("ar-EG", "pl"); assert.equal(r.out.pl, "own pl", "when Google refuses, a dialect is better than nothing"); behave.status = {};
   const pcm = new Int16Array([1, 2, 3]).subarray(1); await interpret({ from: { name: "A", lang: "pl", language: "Polish" }, to: [], history: [], pcm }); assert.equal(Buffer.from(got.at(-1).pcm, "base64").length, 4, "only this piece of sound");
   assert.equal(Buffer.from(await speak("ar-LB", "x"), "base64").toString(), "mp3"); assert.equal(await speak("en", "x"), null);
   status = 503; r = await say("pl", "en"); assert.match(r.out.en, /meaning/); status = 200; const n = got.length; await say("pl", "en"); assert.equal(got.length, n, "left alone for a moment");
