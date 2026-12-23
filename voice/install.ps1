@@ -9,7 +9,7 @@ if (-not (Test-Path "$here\.env")) {
 }
 $do = New-ScheduledTaskAction -Execute "$here\.venv\Scripts\pythonw.exe" -Argument "-W ignore server.py" -WorkingDirectory $here
 $when = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
-$how = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit 0 -RestartCount 10 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew
+$how = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit 0 -RestartCount 10 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew -Priority 4 # the default is a low priority, and then the models load ten times slower
 if (Get-ScheduledTask $name -ErrorAction SilentlyContinue) { Stop-ScheduledTask $name }
 Register-ScheduledTask -TaskName $name -Action $do -Trigger $when -Settings $how -Force | Out-Null
 Start-ScheduledTask $name

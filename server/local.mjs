@@ -33,15 +33,19 @@ const fits = (h, from, to) => h.reads.has(base(from)) && to.every((c) => h.reads
 export async function interpret(q) {
   const h = await ready(), codes = q.to.map((t) => t.code);
   if (!h || !fits(h, q.from.lang, codes)) return google(q);
-  if (![q.from.lang, ...codes].some((c) => SKIP.has(c))) return (await own(q, codes)) ?? google(q);
+  if (![q.from.lang, ...codes].some((c) => SKIP.has(c))) {
+    const r = await own(q, codes); if (r) return r;
+    try { return await google(q); }
+    catch (e) { const late = q.signal?.aborted || q.draft || !can ? null : await own(q, codes, 6); if (late) return late; throw e; } // it was still loading, and Google can't help
+  }
   try { return await google(q.draft ? q : { ...q, signal: AbortSignal.any([q.signal, AbortSignal.timeout(7000)].filter(Boolean)) }); }
   catch (e) { const r = q.signal?.aborted || q.draft ? null : await own(q, codes); if (r) return r; throw e; }
 }
 /** Null when it couldn't help. */
-async function own({ from, words = [], pcm, text, draft, signal }, codes) {
-  const limit = AbortSignal.timeout(draft ? 2500 : 5000);
+async function own({ from, words = [], pcm, text, draft, signal }, codes, wait) {
+  const limit = AbortSignal.timeout(wait ? wait * 1000 + 2000 : draft ? 2500 : 5000);
   try {
-    const body = { lang: from.lang, to: codes, draft: !!draft, words: words.map((w) => w.replace(/ \(.*\)$/, "")), ...(pcm ? { pcm: Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength).toString("base64") } : { text }) };
+    const body = { lang: from.lang, to: codes, draft: !!draft, wait, words: words.map((w) => w.replace(/ \(.*\)$/, "")), ...(pcm ? { pcm: Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength).toString("base64") } : { text }) };
     const r = await (await ask("/interpret", body, signal ? AbortSignal.any([signal, limit]) : limit)).json();
     if (process.env.LOG_DELAY) console.log(`local voice: ${r.ms.hear} ms to hear, ${r.ms.translate} ms to translate`);
     return r;

@@ -85,10 +85,10 @@ class Shelf:
             print(f"could not load {' '.join(key)}: {e}", flush=True)
             f.set_exception(e)
 
-    def take(self, key, make, wait=1.5):
+    def take(self, key, make):
         self.used = time.monotonic()
         try:
-            return self.order(key, make).result(wait)
+            return self.order(key, make).result(getattr(patience, "s", 1.5))
         except Late:
             raise Busy(f"{' '.join(key)} is still loading")
 
@@ -104,6 +104,7 @@ class Shelf:
             gc.collect()
 
 
+patience = threading.local()  # how long this request waits for a model
 shelf = Shelf()
 
 
@@ -235,7 +236,10 @@ class Handler(BaseHTTPRequestHandler):
         body = self.rfile.read(size)
         run = self.routes.get(self.path)
         if not run: return self.reply(404, {"error": "no"})
-        try: self.reply(200, run(json.loads(body or b"{}")))
+        try:
+            q = json.loads(body or b"{}")
+            patience.s = min(10.0, float(q.get("wait") or 1.5))
+            self.reply(200, run(q))
         except Busy as e: self.reply(503, {"error": str(e)})
         except (ValueError, KeyError, TypeError) as e: self.reply(400, {"error": str(e)})
         except ConnectionError: pass
