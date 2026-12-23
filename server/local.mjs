@@ -1,0 +1,63 @@
+// Our own interpreter on a computer with an NVIDIA card: Faster-Whisper, QuickMT and Piper (see voice/server.py).
+// It is asked first. Google takes over for languages it doesn't have, and whenever it is off, busy or still loading.
+import { interpret as google } from "./gemini.mjs";
+
+const HOST = (process.env.LOCAL_VOICE_URL || "").replace(/\/$/, "");
+// QuickMT only knows standard Arabic, so whoever picked a dialect keeps Google.
+const SKIP = new Set((process.env.LOCAL_VOICE_SKIP ?? "ar-LB,ar-SY,ar-EG,ar-SA,ar-IQ,ar-MA").split(",").map((s) => s.trim()).filter(Boolean));
+const base = (c) => c.split("-")[0];
+let can = null, off = 0, asking = null; // what it can do, and until when it is left alone
+
+async function ask(path, body, signal) {
+  const res = await fetch(HOST + path, { method: "POST", signal, headers: { Authorization: `Bearer ${process.env.LOCAL_VOICE_TOKEN ?? ""}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!res.ok) throw Object.assign(new Error((await res.json().catch(() => ({}))).error ?? `status ${res.status}`), { status: res.status });
+  return res;
+}
+/** Leaves it alone for a moment after a problem, so a computer that is off doesn't slow down every sentence. */
+function rest(e) {
+  if (e.status === 400) return; // this one request was the problem
+  off = Date.now() + (e.status === 503 ? 1500 : 15_000);
+  if (e.status !== 503) { can = null; console.warn(`local voice: ${e.name === "TimeoutError" ? "no answer in time" : e.cause?.code ?? e.message}. Google takes over.`); }
+}
+async function ready() {
+  if (!HOST || Date.now() < off) return null;
+  if (can) return can;
+  asking ??= ask("/health", {}, AbortSignal.timeout(1500)).then((r) => r.json())
+    .then((h) => { can = { reads: new Set(h.translates), not: new Set(h.not_written), speaks: new Set(h.speaks) }; console.log("local voice: ready"); return can; })
+    .catch((e) => { rest(e); return null; }).finally(() => { asking = null; });
+  return asking;
+}
+const fits = (h, from, to) => h.reads.has(base(from)) && !SKIP.has(from) && to.every((c) => h.reads.has(base(c)) && !h.not.has(c) && !SKIP.has(c));
+
+/** The same question and answer as in gemini.mjs. */
+export async function interpret(q) {
+  const { from, to, words = [], pcm, text, draft, signal } = q, codes = to.map((t) => t.code), h = await ready();
+  if (h && fits(h, from.lang, codes)) {
+    const limit = AbortSignal.timeout(draft ? 2500 : 5000);
+    try {
+      const body = { lang: from.lang, to: codes, draft: !!draft, words: words.map((w) => w.replace(/ \(.*\)$/, "")), ...(pcm ? { pcm: Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength).toString("base64") } : { text }) };
+      const r = await (await ask("/interpret", body, signal ? AbortSignal.any([signal, limit]) : limit)).json();
+      if (process.env.LOG_DELAY) console.log(`local voice: ${r.ms.hear} ms to hear, ${r.ms.translate} ms to translate`);
+      return r;
+    } catch (e) {
+      if (signal?.aborted) throw e;
+      rest(e);
+    }
+  }
+  return google(q);
+}
+
+/** Someone waits for a call: the models are loaded before the first sentence. */
+export async function warm(langs, aloud) {
+  if (!(await ready())) return;
+  await ask("/warm", { langs: [...new Set(["en", ...langs.filter((c) => !SKIP.has(c))])], say: aloud, voices: langs }, AbortSignal.timeout(3000)).catch(rest);
+}
+
+/** One line as sound (MP3, base64), or null. Then the listener's browser reads it with its own voice. */
+export async function speak(lang, text) {
+  const h = await ready();
+  if (!h || !(h.speaks.has(lang) || h.speaks.has(base(lang)))) return null;
+  try { return Buffer.from(await (await ask("/say", { lang, text }, AbortSignal.timeout(6000))).arrayBuffer()).toString("base64"); }
+  catch (e) { rest(e); return null; }
+}
+export async function selfCheck() { if (HOST) await ready(); }

@@ -1,5 +1,5 @@
 "use client";
-import { Check, Copy, Download, FileText, Keyboard, Link2, Mic, MicOff, PhoneOff, Send, UserPlus } from "lucide-react";
+import { Check, Copy, Download, FileText, Keyboard, Link2, Mic, MicOff, PhoneOff, Send, UserPlus, Volume2 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Call, type State } from "@/lib/call";
@@ -15,17 +15,19 @@ import { MeForm, useMe } from "./MeForm";
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.max(0, s) % 60).padStart(2, "0")}`;
 
+const wantsAloud = () => { try { return localStorage.getItem("linya.aloud") === "1"; } catch { return false; } };
+
 export function Room({ id, host, found, team, saves }: { id: string; host: string; found: boolean; team: boolean; saves: boolean }) {
   const { me, setMe, w } = useMe();
   const [mine, setMine] = useState(false), [s, setS] = useState<State | null>(null), [mic, setMic] = useState(true), [writing, setWriting] = useState(false);
   const [blocked, setBlocked] = useState(false), [, tick] = useState(0);
-  const [copied, setCopied] = useState(false), [told, setTold] = useState("");
+  const [copied, setCopied] = useState(false), [told, setTold] = useState(""), [aloud, setAloud] = useState(false);
   const call = useRef<Call | null>(null), was = useRef("");
 
   const begin = useCallback(() => {
     const r = take(); if (!r || call.current) return;
     let m = me; try { m = JSON.parse(localStorage.getItem("linya.me")!) ?? me; } catch {}
-    call.current = new Call(id, m, r, setS); setMic(true);
+    call.current = new Call(id, m, r, setS, wantsAloud()); setMic(true); setAloud(wantsAloud());
   }, [id, me]);
   useEffect(() => { begin(); }, [begin]); // straight from the start button: the microphone is already open
   useEffect(() => { fetch(`/api/rooms/${id}`).then((r) => r.json()).then((d) => setMine(!!d.mine), () => {}); }, [id]);
@@ -73,7 +75,7 @@ export function Room({ id, host, found, team, saves }: { id: string; host: strin
       {wave}<div className="controls">{leave}</div></section></main>;
   return (
     <main className="purple room">
-      {Object.entries(s.streams).map(([p, stream]) => <Voice key={p} stream={stream} play={blocked} stuck={() => setBlocked(true)} />)}
+      {Object.entries(s.streams).map(([p, stream]) => <Voice key={p} stream={stream} quiet={s.reading} play={blocked} stuck={() => setBlocked(true)} />)}
       <header className="bar"><Mark away />
         <ul className="here" aria-label={names}>{s.people.map((x) => <li key={x.p} className={s.talking.includes(x.p) ? "talks" : ""}><b dir="auto">{x.name}</b>{!x.mic && <MicOff size={15} aria-label={W.muted(x.name)} />}</li>)}<li className="clock" role="status">{status}</li></ul>
         <div>{free && <span className="left">{W.minLeft(clock(s.left!))}</span>}{s.save && <span className="rec" title={t.isSaved}><FileText size={16} aria-hidden="true" /><span>{t.notes}</span></span>}</div></header>
@@ -86,6 +88,7 @@ export function Room({ id, host, found, team, saves }: { id: string; host: strin
           <input name="t" autoFocus autoComplete="off" maxLength={500} dir="auto" placeholder={W.typeHere} aria-label={W.typeHere} /><button aria-label={W.sendMsg}><Send className="turn" size={22} aria-hidden="true" /></button></form>}
         <div className="controls" role="toolbar">
           <Control label={mic ? W.mute : W.unmute} on={!mic} off={!mic} onClick={() => { call.current?.setMic(!mic); setMic(!mic); }} icon={mic ? <Mic /> : <MicOff />} />
+          <Control label={W.aloud} on={aloud} onClick={() => { const x = !aloud; call.current?.setAloud(x); setAloud(x); try { localStorage.setItem("linya.aloud", x ? "1" : "0"); } catch {} }} icon={<Volume2 />} />
           <Control label={W.type} on={writing} onClick={() => setWriting(!writing)} icon={<Keyboard />} />
           {s.runs && <><Control label={t.notes} on={s.save} onClick={() => call.current?.setSave(!s.save)} icon={<FileText />} />
             <Control label={copied ? W.copied : W.copy} onClick={() => navigator.clipboard.writeText(`${location.origin}/call/${id}`).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2500); }, () => {})} icon={copied ? <Check /> : <UserPlus />} /></>}{leave}
@@ -96,9 +99,10 @@ export function Room({ id, host, found, team, saves }: { id: string; host: strin
 }
 
 /** One other person's voice. */
-function Voice({ stream, play, stuck }: { stream: MediaStream; play: boolean; stuck: () => void }) {
+function Voice({ stream, quiet, play, stuck }: { stream: MediaStream; quiet: boolean; play: boolean; stuck: () => void }) {
   const a = useRef<HTMLAudioElement>(null);
   useEffect(() => { if (a.current && a.current.srcObject !== stream) a.current.srcObject = stream; if (!play) a.current?.play().catch((e) => { if (e.name === "NotAllowedError") stuck(); }); }, [stream, play]); // eslint-disable-line
+  useEffect(() => { if (a.current) a.current.volume = quiet ? 0.25 : 1; }, [quiet]);
   return <audio ref={a} autoPlay />;
 }
 /** Every page with one thing to do on it. */

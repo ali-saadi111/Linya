@@ -6,7 +6,7 @@ export default function Privacy() {
     <h1>Privacy</h1>
     <h2>Your call</h2>
     <p>The voices go directly between the people in the call, encrypted. If a network blocks that, they pass through our relay, which can’t open them.</p>
-    <p>For the subtitles, each person’s voice is also sent to our server, which passes it to Google’s Gemini service to be translated. We never save the sound.</p>
+    <p>For the subtitles, each person’s voice is also sent to our server, which translates it on our own computer or passes it to Google’s Gemini service. We never save the sound.</p>
     <h2>Notes and transcripts</h2>
     <p>We save the written lines only when “Save notes and transcript” is on. Everyone sees that before they join and during the call. When it’s off, the lines are kept in our server’s memory while someone is in the call and are gone shortly after everyone leaves.</p>
     <p>When it’s on, we keep the lines, the names and languages of the people in the call, and the notes. Google’s Gemini service writes the notes from the lines. The people who were in the call can open them, and in a group its members can too. Anyone with a share link can read them until that link is switched off.</p>

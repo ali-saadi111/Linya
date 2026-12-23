@@ -10,7 +10,7 @@ process.env.PORT = String(port);
 const app = next({ dev, hostname, port });
 await app.prepare(); // also reads .env and .env.local, so everything that needs them is loaded after it
 const { bySession } = await import("./accounts.mjs"), { route, Stop } = await import("./api.mjs"), { db, tidy } = await import("./db.mjs");
-const { selfCheck } = await import("./gemini.mjs"), { finish, unfinished } = await import("./meetings.mjs"), { join } = await import("./rooms.mjs"), { prepare } = await import("./relay.mjs");
+const { selfCheck } = await import("./gemini.mjs"), { selfCheck: localCheck } = await import("./local.mjs"), { finish, unfinished } = await import("./meetings.mjs"), { join } = await import("./rooms.mjs"), { prepare } = await import("./relay.mjs");
 const page = app.getRequestHandler(), upgrade = app.getUpgradeHandler();
 
 const cookies = (req) => Object.fromEntries((req.headers.cookie ?? "").split(/;\s*/).map((c) => { const i = c.indexOf("="); return [c.slice(0, i), c.slice(i + 1)]; }));
@@ -91,6 +91,7 @@ server.listen(port, hostname, () => {
   console.log(`Linya is running at http://${hostname === "0.0.0.0" ? "localhost" : hostname}:${port}`);
   if (process.env.OWNER_CODE) console.log(`Open /?owner=${process.env.OWNER_CODE} once in your browser to use it without the time limit.`);
   void prepare();
+  void localCheck();
   void loadVad().then(selfCheck).then(() => cut.forEach(finish));
   const clean = () => { try { tidy(); } catch (e) { console.error("daily copy:", e.message); } };
   clean(); setInterval(clean, 6 * 3_600_000).unref();

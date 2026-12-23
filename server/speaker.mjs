@@ -1,5 +1,5 @@
 // Listens to one person, cuts their speech where they really pause, and has each piece interpreted.
-import { interpret } from "./gemini.mjs";
+import { interpret } from "./local.mjs";
 import { FRAME, Vad } from "./vad.mjs";
 
 const MS = 32;               // one frame

@@ -1,5 +1,5 @@
 // A call: the people in it, the messages that connect their voices, and an interpreter for each of them.
-import { interpret } from "./gemini.mjs";
+import { interpret, speak, warm } from "./local.mjs";
 import { describe, same, valid } from "./languages.mjs";
 import * as meetings from "./meetings.mjs";
 import { ice } from "./relay.mjs";
@@ -76,10 +76,29 @@ class Room {
   card(s) { return { p: s.p, page: s.page, ...s.info }; }
   know(seat, m) {
     seat.info = { name: String(m.name ?? "").replace(/\s+/g, " ").trim().slice(0, 40) || (seat.person === this.meta.host ? this.meta.name : "") || "Guest", lang: valid(m.lang) ? m.lang : "en", mic: m.mic !== false };
+    seat.aloud = m.aloud === true;
     if (this.meeting && this.save) meetings.attend(this.meeting, seat.p, seat.person, seat.user, seat.info.name, seat.info.lang);
   }
   /** Tells everyone whether to send their sound. */
-  listen() { const on = this.working(); this.tell({ t: "listen", on }); }
+  listen() { const on = this.working(); this.tell({ t: "listen", on }); if (this.here.length) void warm([...new Set(this.here.map((s) => s.info.lang))], this.here.some((s) => s.aloud)); }
+
+  /** Reads a finished line to everyone who asked for it. One recording for each language, in the order things were said. */
+  read(l) {
+    const by = new Map();
+    for (const s of this.here) { const out = s.aloud && this.view(l, s).out; if (out) by.set(s.info.lang, { out, seats: [...(by.get(s.info.lang)?.seats ?? []), s] }); }
+    l.said ??= {};
+    for (const [lang, { out, seats }] of by) {
+      const before = l.said[lang] ?? "", text = (before && out.startsWith(before) ? out.slice(before.length) : out).trim(); // a sentence that went on: only the new part
+      l.said[lang] = out;
+      if (!text || out === before) continue;
+      const since = Date.now();
+      this.voice = (this.voice ?? Promise.resolve()).then(async () => {
+        if (Date.now() - since > 12_000) return; // too late to be of any use
+        const audio = await speak(lang, text);
+        for (const s of seats) if (s.aloud) s.send({ t: "say", id: l.id, lang, text, audio });
+      }).catch((e) => console.error("read aloud:", e.message));
+    }
+  }
 
   /* ---- keeping what is said ---- */
 
@@ -125,6 +144,7 @@ class Room {
     l.out ??= {};
     for (const s of this.seats.values()) s.send({ t: "line", ...this.view(l, s) });
     if (l.final && l.heard && l.keep) meetings.keepLine(this.meeting, l);
+    if (l.final && !l.failed) this.read(l);
     if (process.env.LOG_DELAY && ms) console.log(`line ${id}: ${ms} ms after the pause`);
   }
   drop(id) { const l = this.lines.find((x) => x.id === id); if (!l) return; this.lines = this.lines.filter((x) => x !== l); this.tell({ t: "drop", id }); if (l.keep) meetings.dropLine(this.meeting, id); }
