@@ -1,5 +1,6 @@
 """Linya's own interpreter for a computer with an NVIDIA card: Faster-Whisper -> QuickMT -> Piper.
-Arabic is translated by NLLB, which knows its dialects, and Levantine has a voice of its own.
+Arabic is translated by NLLB, which knows its dialects, and so is every language QuickMT doesn't have.
+Levantine has a voice of its own.
 
 Speech recognition and translation run on the card in FP16, the voice runs on the processor.
 Nothing that is said is stored or logged. Settings (environment, or a .env file next to this one):
@@ -47,15 +48,26 @@ MT = set("ar bn cs da de el es fa fr he hi hu id is it ja ko lv pl pt ro ru sv t
 NLLB = {"ar": "arb_Arab", "ar-LB": "apc_Arab", "ar-SY": "apc_Arab", "ar-EG": "arz_Arab", "ar-SA": "ars_Arab", "ar-IQ": "acm_Arab", "ar-MA": "ary_Arab",
         "bn": "ben_Beng", "cs": "ces_Latn", "da": "dan_Latn", "de": "deu_Latn", "el": "ell_Grek", "en": "eng_Latn", "es": "spa_Latn", "fa": "pes_Arab", "fr": "fra_Latn", "he": "heb_Hebr",
         "hi": "hin_Deva", "hu": "hun_Latn", "id": "ind_Latn", "is": "isl_Latn", "it": "ita_Latn", "ja": "jpn_Jpan", "ko": "kor_Hang", "lv": "lvs_Latn", "pl": "pol_Latn", "pt": "por_Latn",
-        "ro": "ron_Latn", "ru": "rus_Cyrl", "sv": "swe_Latn", "th": "tha_Thai", "tr": "tur_Latn", "uk": "ukr_Cyrl", "ur": "urd_Arab", "vi": "vie_Latn", "zh": "zho_Hans"}
+        "ro": "ron_Latn", "ru": "rus_Cyrl", "sv": "swe_Latn", "th": "tha_Thai", "tr": "tur_Latn", "uk": "ukr_Cyrl", "ur": "urd_Arab", "vi": "vie_Latn", "zh": "zho_Hans", "zh-Hant": "zho_Hant",
+        "af": "afr_Latn", "ak": "aka_Latn", "am": "amh_Ethi", "az": "azj_Latn", "be": "bel_Cyrl", "bg": "bul_Cyrl", "ca": "cat_Latn", "et": "est_Latn", "eu": "eus_Latn", "fi": "fin_Latn", "fil": "tgl_Latn",
+        "gl": "glg_Latn", "gu": "guj_Gujr", "ha": "hau_Latn", "hr": "hrv_Latn", "hy": "hye_Armn", "jv": "jav_Latn", "ka": "kat_Geor", "kk": "kaz_Cyrl", "km": "khm_Khmr", "kn": "kan_Knda", "lo": "lao_Laoo",
+        "lt": "lit_Latn", "mk": "mkd_Cyrl", "ml": "mal_Mlym", "mn": "khk_Cyrl", "mr": "mar_Deva", "ms": "zsm_Latn", "my": "mya_Mymr", "nb": "nob_Latn", "ne": "npi_Deva", "nl": "nld_Latn", "pa": "pan_Guru",
+        "rw": "kin_Latn", "sd": "snd_Arab", "si": "sin_Sinh", "sk": "slk_Latn", "sl": "slv_Latn", "sq": "als_Latn", "sr": "srp_Cyrl", "su": "sun_Latn", "sw": "swh_Latn", "ta": "tam_Taml", "te": "tel_Telu",
+        "uz": "uzn_Latn", "zu": "zul_Latn"}
+HEARD_AS = {"nb": "no", "fil": "tl", "jv": "jw"}  # Whisper's names for them
+SILENT = {"ak", "rw", "zu"}  # Whisper doesn't know these: they can be typed, but not spoken
 LEVANTINE = ("oddadmix/tiny-voca-neural-levantine-code-switching", "93f7e81a68d6e23e170ef2da92b5568778fd2e09")  # it brings its own code, so exactly this version
-NOT_WRITTEN = {"zh-Hant"}  # QuickMT writes simplified characters
+by_nllb = lambda *codes: any(base(c) == "ar" or c == "zh-Hant" or base(c) not in MT for c in codes)
 VOICES = {
     "ar": "ar_JO-kareem-medium", "ar-LB": "levantine", "ar-SY": "levantine", "bn": "bn_BD-google-medium", "cs": "cs_CZ-jirka-medium", "da": "da_DK-talesyntese-medium", "de": "de_DE-thorsten-medium",
     "el": "el_GR-rapunzelina-medium", "en": "en_US-lessac-medium", "es": "es_ES-davefx-medium", "fa": "fa_IR-amir-medium", "fr": "fr_FR-siwis-medium",
     "he": "he_IL-saspeech-medium", "hi": "hi_IN-pratham-medium", "hu": "hu_HU-anna-medium", "id": "id_ID-news_tts-medium", "is": "is_IS-salka-medium",
     "it": "it_IT-paola-medium", "ja": "ja_JP-hi_fi_captain-medium", "ko": "ko_KR-kss-medium", "lv": "lv_LV-aivars-medium", "pl": "pl_PL-gosia-medium",
     "pt": "pt_BR-faber-medium", "pt-PT": "pt_PT-tugão-medium", "ro": "ro_RO-mihai-medium", "ru": "ru_RU-irina-medium", "sv": "sv_SE-nst-medium",
+    "af": "af_ZA-google-medium", "bg": "bg_BG-dimitar-medium", "ca": "ca_ES-upc_ona-medium", "et": "et_EE-news-medium", "eu": "eu_ES-maider-medium", "fi": "fi_FI-harri-medium", "gu": "gu_IN-google-medium",
+    "hy": "hy_AM-gor-medium", "ka": "ka_GE-natia-medium", "kk": "kk_KZ-issai-high", "kn": "kn_IN-google-medium", "lt": "lt_LT-ingute-medium", "ml": "ml_IN-meera-medium", "mr": "mr_IN-google-medium", "nb": "no_NO-talesyntese-medium",
+    "ne": "ne_NP-google-medium", "nl": "nl_NL-ronnie-medium", "si": "si_LK-google-medium", "sk": "sk_SK-lili-medium", "sl": "sl_SI-artur-medium", "sq": "sq_AL-edon-medium", "sr": "sr_RS-serbski_institut-medium", "sw": "sw_CD-lanfrica-medium",
+    "ta": "ta_IN-google-medium", "te": "te_IN-maya-medium",
     "th": "th_TH-tsync2-medium", "tr": "tr_TR-dfki-medium", "uk": "uk_UA-ukrainian_tts-medium", "ur": "ur_PK-fasih-medium", "vi": "vi_VN-vais1000-medium", "zh": "zh_CN-huayan-medium",
 }
 # What Whisper writes when it hears nothing: credits from the subtitles it learned from.
@@ -92,10 +104,10 @@ class Shelf:
             print(f"could not load {' '.join(key)}: {e}", flush=True)
             f.set_exception(e)
 
-    def take(self, key, make):
+    def take(self, key, make, most=60):
         self.used = time.monotonic()
         try:
-            return self.order(key, make).result(getattr(patience, "s", 1.5))
+            return self.order(key, make).result(min(most, getattr(patience, "s", 1.5)))
         except Late:
             raise Busy(f"{' '.join(key)} is still loading")
 
@@ -194,7 +206,7 @@ def make_voice(name):
 
 whisper = lambda: shelf.take(("whisper",), make_whisper)
 nllb = lambda: shelf.take(("nllb",), Nllb)
-quickmt = lambda s, t: shelf.take(("quickmt", s, t), lambda: QuickMT(s, t))
+quickmt = lambda s, t: shelf.take(("quickmt", s, t), lambda: QuickMT(s, t), 1.5)
 voice_of = lambda code: VOICES.get(code) or VOICES.get(base(code))
 steps = lambda s, t: [] if s == t else [(s, t)] if "en" in (s, t) else [(s, "en"), ("en", t)]
 
@@ -214,11 +226,15 @@ def translate(text, src, targets, beam):
     known = {src: sentences(text)}
     out = {}
     for code in targets:
-        if "ar" in (src, base(code)):
+        if by_nllb(lang, code):
+            out[code] = ("" if base(code) in ("zh", "ja", "th", "lo", "km", "my") else " ").join(nllb()(known[src], lang, code, beam))
+            continue
+        try:
+            for a, b in steps(src, base(code)):
+                if b not in known: known[b] = quickmt(a, b)(known[a], beam)
+        except Busy:  # the first time, its model is still being downloaded
             out[code] = ("" if base(code) in ("zh", "ja", "th") else " ").join(nllb()(known[src], lang, code, beam))
             continue
-        for a, b in steps(src, base(code)):
-            if b not in known: known[b] = quickmt(a, b)(known[a], beam)
         out[code] = ("" if base(code) in ("zh", "ja", "th") else " ").join(known[base(code)])
     return out
 
@@ -226,7 +242,7 @@ def translate(text, src, targets, beam):
 def hear(pcm, lang, words, draft):
     sound = np.frombuffer(pcm, np.int16).astype(np.float32) / 32768
     parts, _ = whisper().transcribe(
-        sound, language={"nb": "no", "fil": "tl"}.get(base(lang), base(lang)), beam_size=1 if draft else 5, temperature=0.0,
+        sound, language=HEARD_AS.get(base(lang), base(lang)), beam_size=1 if draft else 5, temperature=0.0,
         condition_on_previous_text=False, without_timestamps=True, vad_filter=True, hotwords=", ".join(words) or None)
     keep = [p.text for p in parts if not (p.no_speech_prob > 0.6 and p.avg_logprob < -0.7) and p.compression_ratio < 2.6]
     text = re.sub(r"\s+", " ", "".join(keep)).strip()
@@ -235,7 +251,7 @@ def hear(pcm, lang, words, draft):
 
 def interpret(q):
     src, targets, draft = base(q["lang"]), q["to"], bool(q.get("draft"))
-    if src not in MT or any(base(t) not in MT or t in NOT_WRITTEN for t in targets): raise ValueError("language")
+    if any(base(c) not in NLLB for c in (src, *targets)) or (src in SILENT and not q.get("text")): raise ValueError("language")
     t0 = time.perf_counter()
     text = q["text"].strip() if q.get("text") else hear(base64.b64decode(q["pcm"]), q["lang"], q.get("words") or [], draft)
     t1 = time.perf_counter()
@@ -267,19 +283,19 @@ def say(q):
 def warm(q):
     """A call begins: fetch what it will need."""
     shelf.used = time.monotonic()
-    langs = [c for c in q["langs"] if base(c) in MT]
+    langs = [c for c in q["langs"] if base(c) in NLLB]
     shelf.order(("whisper",), make_whisper)
     for a in langs:
         for b in langs:
             if base(a) == base(b): continue
-            if "ar" in (base(a), base(b)): shelf.order(("nllb",), Nllb); continue
+            if by_nllb(a, b): shelf.order(("nllb",), Nllb); continue
             for s, t in steps(base(a), base(b)): shelf.order(("quickmt", s, t), lambda s=s, t=t: QuickMT(s, t))
     for n in {voice_of(c) for c in q.get("voices", [])} - {None} if q.get("say") else (): shelf.order(("voice", n), lambda n=n: make_voice(n))
     return {}
 
 
 def health(_):
-    return {"translates": sorted(MT), "not_written": sorted(NOT_WRITTEN), "speaks": sorted(VOICES), "loaded": [" ".join(k) for k, f in list(shelf.items.items()) if f.done() and not f.exception()]}
+    return {"translates": sorted({base(c) for c in NLLB}), "silent": sorted(SILENT), "speaks": sorted(VOICES), "loaded": [" ".join(k) for k, f in list(shelf.items.items()) if f.done() and not f.exception()]}
 
 
 class Handler(BaseHTTPRequestHandler):

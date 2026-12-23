@@ -27,7 +27,7 @@ function person(req) {
 /** The internet connection, as a code instead of the address itself. IP_HEADER names the header that the proxy in front always sets itself. */
 function network(req) {
   const ip = String(req.headers[(process.env.IP_HEADER || "x-real-ip").toLowerCase()] ?? req.socket.remoteAddress ?? "");
-  return createHmac("sha256", process.env.GEMINI_API_KEY || "linya").update(ip.includes(":") && !ip.startsWith("::ffff:") ? ip.split(":").slice(0, 4).join(":") : ip).digest("base64url").slice(0, 16);
+  return createHmac("sha256", process.env.GEMINI_API_KEY || process.env.LOCAL_VOICE_TOKEN || "linya").update(ip.includes(":") && !ip.startsWith("::ffff:") ? ip.split(":").slice(0, 4).join(":") : ip).digest("base64url").slice(0, 16);
 }
 const foreign = (req) => { try { return !!req.headers.origin && new URL(req.headers.origin).host !== req.headers.host; } catch { return true; } };
 const reply = (res, status, body) => { res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" }); res.end(JSON.stringify(body)); };

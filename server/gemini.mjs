@@ -140,7 +140,7 @@ export async function think(rules, text) {
 
 /** One small request to each role, so problems with the key show up in the log at startup and not in someone's call. */
 export async function selfCheck() {
-  if (!process.env.GEMINI_API_KEY) return console.warn("translator: GEMINI_API_KEY is empty, so calls work but without translation.");
+  if (!process.env.GEMINI_API_KEY) return console.warn(process.env.LOCAL_VOICE_URL ? "translator: only our own, nothing goes to Google. Notes after a call aren't written." : "translator: GEMINI_API_KEY is empty, so calls work but without translation.");
   const who = { from: { name: "Ola", language: "Polish" }, to: [{ code: "en", names: ["Ali"], language: "English" }], history: [] };
   for (const draft of [false, true]) {
     const t = Date.now(), role = draft ? "quick" : "careful";

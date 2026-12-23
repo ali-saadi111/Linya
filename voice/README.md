@@ -1,8 +1,8 @@
 # Linya's own interpreter
 
-Faster-Whisper → QuickMT → Piper on a computer with an NVIDIA card. Speech recognition and translation run on the card in FP16, the voice on the processor. Linya asks it first and uses Gemini for everything else.
+Faster-Whisper → QuickMT → Piper on a computer with an NVIDIA card. Speech recognition and translation run on the card in FP16, the voice on the processor. Leave `GEMINI_API_KEY` empty and nothing goes to Google: this service does everything, except the notes after a call, which are then not written. When the computer is off, calls work without subtitles.
 
-**Gemini stays in use** for languages QuickMT doesn't have, for Egyptian, Gulf, Iraqi and Moroccan Arabic as long as Google answers, for the notes after a call, and whenever this service is off or still loading.
+**With a Gemini key** Linya asks this service first and uses Gemini for Egyptian, Gulf, Iraqi and Moroccan Arabic as long as Google answers, for the notes after a call, and whenever this service is off or still loading.
 
 ## Windows
 
