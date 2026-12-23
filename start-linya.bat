@@ -17,7 +17,7 @@ if not exist node_modules\docx (
   echo Installing Linya. This happens the first time and after an update.
   call npm install
   if errorlevel 1 (
-    echo The install failed. Send Claude a picture of this window.
+    echo The install failed. Copy the text above and open an issue on GitHub.
     pause
     exit /b
   )
@@ -37,5 +37,5 @@ set PORT=3456
 start "" /min cmd /c "timeout /t 8 >nul & start http://localhost:3456"
 call npm run dev
 echo.
-echo Linya stopped. If you did not close it yourself, send Claude a picture of this window.
+echo Linya stopped. If you did not close it yourself, copy the text above and open an issue on GitHub.
 pause

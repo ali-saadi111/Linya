@@ -7,3 +7,4 @@ node_modules
 *.bat
 *.tsbuildinfo
 test/*.wav
+docs

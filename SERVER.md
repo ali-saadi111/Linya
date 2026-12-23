@@ -3,13 +3,13 @@
 You need a Linux server with Docker, a domain that points to it, and a Gemini key from a project with billing on.
 
 ```bash
-unzip linya-server.zip && cd linya
+git clone https://github.com/ali-saadi111/Linya.git && cd Linya
 ./start.sh
 ```
 
 It asks for your address and your key, creates the rest, and prints your links. Run it again after any change.
 
-**Updating from an earlier version?** Unzip over the old folder (answer `A` when it asks to replace files) and run `./start.sh`. It removes files that are no longer used, and keeps your domain, your key, the used minutes and the collected emails. If nginx is in front, compare its settings with the ones below.
+**Updating:** run `git pull && ./start.sh`. It keeps your domain, your key, the accounts, the used minutes and the collected emails.
 
 **Firewall:** open TCP 80 and 443, TCP and UDP 3478, and UDP 49160 to 49660. The last ones are for calls on mobile networks. Group calls need more of them, so the range is wider than in version 2.
 
@@ -29,6 +29,34 @@ location / {
 ```
 
 HTTPS is required. Without it browsers block the microphone.
+
+## Behind a Cloudflare tunnel
+
+For a server that can't open ports, such as one at home. You don't need `start.sh` or any open port here.
+
+1. In Cloudflare, create a tunnel that runs on this server. Point its public hostname at `http://localhost:3000`.
+2. In Cloudflare, open Realtime, TURN and create a key. It carries the voices when a network blocks a direct connection.
+3. Run `cp .env.example .env && chmod 600 .env` and fill in:
+
+```
+GEMINI_API_KEY=...
+OWNER_CODE=...                  # any long random text, for example from: openssl rand -hex 10
+IP_HEADER=cf-connecting-ip      # gives each visitor their own daily limit instead of one for all
+CLOUDFLARE_TURN_KEY_ID=...
+CLOUDFLARE_TURN_TOKEN=...
+```
+
+Leave out the comments after the values. Then start it:
+
+```bash
+docker build -t linya .
+docker run -d --name linya --restart unless-stopped --env-file .env -v linya-data:/app/.data -p 127.0.0.1:3000:3000 linya
+docker logs linya    # "relay: Cloudflare is ready" and two "translator:" lines mean it works
+```
+
+To update, run `git pull`, build again, `docker rm -f linya`, and use the same `docker run` line. The data stays in the `linya-data` volume.
+
+If the tunnel itself runs in Docker, start it with `--network host`, or `localhost` means its own container.
 
 ## Without Docker
 
