@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "node --disable-warning=ExperimentalWarning server/index.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "node test/speaker.mjs && npm run build && node test/backend.mjs"
+    "test": "node test/speaker.mjs && npm run build && node test/backend.mjs && node test/tunnel.mjs"
   },
   "dependencies": {
     "@fontsource-variable/rubik": "^5.3.1",

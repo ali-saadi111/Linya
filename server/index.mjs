@@ -10,7 +10,7 @@ process.env.PORT = String(port);
 const app = next({ dev, hostname, port });
 await app.prepare(); // also reads .env and .env.local, so everything that needs them is loaded after it
 const { bySession } = await import("./accounts.mjs"), { route, Stop } = await import("./api.mjs"), { db, tidy } = await import("./db.mjs");
-const { selfCheck } = await import("./gemini.mjs"), { finish, unfinished } = await import("./meetings.mjs"), { join } = await import("./rooms.mjs");
+const { selfCheck } = await import("./gemini.mjs"), { finish, unfinished } = await import("./meetings.mjs"), { join } = await import("./rooms.mjs"), { prepare } = await import("./relay.mjs");
 const page = app.getRequestHandler(), upgrade = app.getUpgradeHandler();
 
 const cookies = (req) => Object.fromEntries((req.headers.cookie ?? "").split(/;\s*/).map((c) => { const i = c.indexOf("="); return [c.slice(0, i), c.slice(i + 1)]; }));
@@ -24,9 +24,9 @@ function person(req) {
   if (!/^[\w-]{32}$/.test(c.linya_id ?? "")) return null;
   return { id: createHash("sha256").update(c.linya_id).digest("base64url").slice(0, 24), user: bySession(c.linya_in), owner: !!process.env.OWNER_CODE && !!c.linya_owner && equal(c.linya_owner, ownerMark()) };
 }
-/** The internet connection, as a code instead of the address itself. */
+/** The internet connection, as a code instead of the address itself. IP_HEADER names the header that the proxy in front always sets itself. */
 function network(req) {
-  const ip = String(req.headers["x-real-ip"] ?? req.socket.remoteAddress ?? "");
+  const ip = String(req.headers[(process.env.IP_HEADER || "x-real-ip").toLowerCase()] ?? req.socket.remoteAddress ?? "");
   return createHmac("sha256", process.env.GEMINI_API_KEY || "linya").update(ip.includes(":") && !ip.startsWith("::ffff:") ? ip.split(":").slice(0, 4).join(":") : ip).digest("base64url").slice(0, 16);
 }
 const foreign = (req) => { try { return !!req.headers.origin && new URL(req.headers.origin).host !== req.headers.host; } catch { return true; } };
@@ -90,6 +90,7 @@ const cut = unfinished(); // calls that were on when the server last stopped
 server.listen(port, hostname, () => {
   console.log(`Linya is running at http://${hostname === "0.0.0.0" ? "localhost" : hostname}:${port}`);
   if (process.env.OWNER_CODE) console.log(`Open /?owner=${process.env.OWNER_CODE} once in your browser to use it without the time limit.`);
+  void prepare();
   void loadVad().then(selfCheck).then(() => cut.forEach(finish));
   const clean = () => { try { tidy(); } catch (e) { console.error("daily copy:", e.message); } };
   clean(); setInterval(clean, 6 * 3_600_000).unref();
