@@ -25,7 +25,7 @@ const en = {
 };
 export type Words = typeof en;
 const pl: Words = {
-  try: "Wypróbuj za darmo", f0: "Do prawdziwych rozmów", f1: "Rozumie całe zdanie", f1t: "Słucha całego zdania i tego, co padło wcześniej, a nie pojedynczych słów.", f2: "Zna dialekty", f2t: "Wybierz arabski libański, syryjski, egipski, z Zatoki, iracki albo marokański.", f3: "Błąd? Popraw go", f3t: "Dotknij swojego zdania i popraw je. Druga osoba od razu dostanie nowe tłumaczenie.", langs: (n) => `Liczba języków: ${n}`,
+  try: "Wypróbuj za darmo", f0: "Do prawdziwych rozmów", f1: "Rozumie całe zdanie", f1t: "Słucha całego zdania i tego, co padło wcześniej, a nie pojedynczych słów.", f2: "Zna dialekty", f2t: "Wybierz arabski libański, syryjski, egipski, z Zatoki, iracki albo marokański.", f3: "Błąd? Popraw go", f3t: "Dotknij swojego zdania i popraw je. Druga osoba od razu dostanie nowe tłumaczenie.", langs: (n) => `${n} języków`,
   qa: "Warto wiedzieć", q1: "Kto słyszy rozmowę?", a1: "Tylko osoby, które w niej są. Dźwięk trafia też do Google, żeby go przetłumaczyć. Nigdy nie zapisujemy dźwięku, a słowa tylko wtedy, gdy włączone są notatki, co widzą wszyscy w rozmowie.", q2: "Jak dobre jest tłumaczenie?", a2: "Wystarcza do prawdziwej rozmowy, ale zdarzają się błędy. Mów pełnymi zdaniami i sprawdzaj imiona, liczby, kwoty i leki.", type: "Napisz",
   title: "Rozmawiaj z każdym w swoim języku",
   lead: "Wyślij link, mów normalnie i czytaj, co mówi druga osoba, w swoim języku.",
