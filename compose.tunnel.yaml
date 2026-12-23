@@ -1,0 +1,18 @@
+# Linya behind the Cloudflare tunnel (linya-tunnel.service).
+# Start or update: docker compose -f compose.tunnel.yaml up -d --build
+name: linya-app
+services:
+  linya:
+    build: .
+    image: linya-app
+    env_file: .env
+    restart: unless-stopped
+    ports: ["127.0.0.1:${LINYA_PORT:-3000}:3000"]
+    volumes: ["data:/app/.data"]
+volumes:
+  data:
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 10.254.43.0/24

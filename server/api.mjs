@@ -3,6 +3,7 @@ import { asText, asWord } from "./files.mjs";
 import * as accounts from "./accounts.mjs";
 import { db } from "./db.mjs";
 import { compare } from "./gemini.mjs";
+import { translates } from "./local.mjs";
 import { describe, valid } from "./languages.mjs";
 import * as meetings from "./meetings.mjs";
 import { inCall, MOST, reword } from "./rooms.mjs";
@@ -23,7 +24,7 @@ const wallet = (me) => (me.user ? accounts.purse(me.user.id) : me.id);
 const allowance = (me) => (me.user?.unlimited || me.owner ? null : left(wallet(me)));
 
 const GET = {
-  "/api/me": (c) => ({ left: c.me ? allowance(c.me) : TRIAL, total: TRIAL, owner: !!c.me?.owner, ready: !!process.env.GEMINI_API_KEY, user: c.me?.user ?? null, teams: c.me?.user ? teams.mine(c.me.user.id).map(({ id, name, room }) => ({ id, name, room })) : [] }),
+  "/api/me": (c) => ({ left: c.me ? allowance(c.me) : TRIAL, total: TRIAL, owner: !!c.me?.owner, ready: translates(), user: c.me?.user ?? null, teams: c.me?.user ? teams.mine(c.me.user.id).map(({ id, name, room }) => ({ id, name, room })) : [] }),
   "/api/rooms/:id": (c, id) => { const r = rooms.get(id) ?? no(404); return { name: r.name, team: !!r.team, save: !!r.save, mine: !!c.me && (r.host === c.me.id || (!!c.me.user && (r.user === c.me.user.id || teams.isIn(r.team, c.me.user.id)))), here: inCall(id) }; },
   "/api/space": (c) => ({ teams: c.me?.user ? teams.mine(c.me.user.id).map((t) => ({ ...t, here: inCall(t.room) })) : [], meetings: c.me ? meetings.ofPerson(c.me) : [], tasks: c.me?.user ? teams.openTasks(c.me.user.id) : [] }),
   "/api/teams/:id": (c, id) => { const t = teams.read(team(c, id), user(c).id); return { ...t, here: inCall(t.room), meetings: meetings.ofTeam(id) }; },

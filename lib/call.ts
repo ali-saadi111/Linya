@@ -8,13 +8,15 @@ export type Phase = "waiting" | "connecting" | "connected" | "lost";
 export type Closed = "expired" | "full" | "elsewhere" | "left";
 export type State = {
   phase: Phase; you: number | null; runs: boolean; people: Person[]; streams: Record<number, MediaStream>; lines: Line[]; talking: number[]; translating: boolean;
-  save: boolean; savedBy: string; meeting: string | null; left: number | null; stopped: string | null; ready: boolean; trouble: "key" | "busy" | "slow" | null; wentAway: string; closed: Closed | null; since: number;
+  save: boolean; savedBy: string; meeting: string | null; left: number | null; stopped: string | null; ready: boolean; trouble: "key" | "busy" | "slow" | null; wentAway: string; reading: boolean; closed: Closed | null; since: number;
 };
 
 export class Call {
-  state: State = { phase: "waiting", you: null, runs: false, people: [], streams: {}, lines: [], talking: [], translating: false, save: false, savedBy: "", meeting: null, left: null, stopped: null, ready: true, trouble: null, wentAway: "", closed: null, since: 0 };
+  state: State = { phase: "waiting", you: null, runs: false, people: [], streams: {}, lines: [], talking: [], translating: false, save: false, savedBy: "", meeting: null, left: null, stopped: null, ready: true, trouble: null, wentAway: "", reading: false, closed: null, since: 0 };
   level = 0;      // how loud the others are, 0 to 1
   myLevel = 0;
+  private queue: Promise<unknown> = Promise.resolve();
+  private hush?: () => void;
   private ws: WebSocket | null = null;
   private page = crypto.randomUUID();
   private links = new Map<number, Link>();
@@ -25,13 +27,13 @@ export class Call {
   private tries = 0;
   private troubleTimer?: ReturnType<typeof setTimeout>;
 
-  constructor(private id: string, private me: Mine, private ready: Ready, private onChange: (s: State) => void) {
+  constructor(private id: string, private me: Mine, private ready: Ready, private onChange: (s: State) => void, private aloud = false) {
     this.connect();
     this.listen().catch((e) => { if (!this.over) console.warn("microphone", e); });
   }
   private set(p: Partial<State>) { this.state = { ...this.state, ...p }; this.onChange(this.state); }
   private send(m: object) { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(m)); }
-  private about() { return { ...this.me, mic: this.mic }; }
+  private about() { return { ...this.me, mic: this.mic, aloud: this.aloud }; }
 
   private connect() {
     const ws = (this.ws = new WebSocket(`${location.origin.replace(/^http/, "ws")}/ws/${this.id}`));
@@ -64,6 +66,7 @@ export class Call {
       case "line": { const { t, ...l } = m, i = this.state.lines.findIndex((x) => x.id === l.id), lines = this.state.lines.slice(); if (i < 0) { lines.push(l); lines.sort((a, b) => a.id - b.id); } else lines[i] = l; return this.set({ lines }); }
       case "drop": return this.set({ lines: this.state.lines.filter((l) => l.id !== m.id) });
       case "save": return this.set({ save: m.on, meeting: m.meeting, savedBy: m.by ?? "" });
+      case "say": this.queue = this.queue.then(() => this.read(m)).catch((x) => console.warn("read aloud", x)); return;
       case "left": return this.set({ left: m.seconds });
       case "stopped": return this.set({ stopped: m.why });
       case "trouble": clearTimeout(this.troubleTimer); this.troubleTimer = setTimeout(() => this.set({ trouble: null }), 8000); return this.set({ trouble: m.kind });
@@ -110,6 +113,27 @@ export class Call {
   }
 
   setMic(on: boolean) { this.mic = on; this.ready.mic.getAudioTracks().forEach((t) => { t.enabled = on; }); this.send({ t: "me", ...this.about() }); }
+  setAloud(on: boolean) { this.aloud = on; if (!on) this.hush?.(); this.send({ t: "me", ...this.about() }); }
+  /** Plays one translated line. The others get quieter meanwhile. Without a recording, the browser's own voice reads it. */
+  private async read({ audio, text, lang }: { audio: string | null; text: string; lang: string }) {
+    if (this.over || !this.aloud) return;
+    const { ctx } = this.ready, sound = audio ? await ctx.decodeAudioData(Uint8Array.from(atob(audio), (c) => c.charCodeAt(0)).buffer) : null;
+    if (this.over || !this.aloud || (!sound && !("speechSynthesis" in window))) return;
+    this.set({ reading: true });
+    await new Promise<void>((done) => {
+      const limit = setTimeout(() => this.hush?.(), sound ? sound.duration * 1000 + 2000 : 20_000);
+      if (sound) {
+        const src = ctx.createBufferSource(); src.buffer = sound; src.connect(ctx.destination); src.onended = () => this.hush?.();
+        this.hush = () => { this.hush = undefined; clearTimeout(limit); src.onended = null; try { src.stop(); } catch {} done(); };
+        src.start();
+      } else {
+        const u = new SpeechSynthesisUtterance(text); u.lang = lang; u.onend = u.onerror = () => this.hush?.();
+        this.hush = () => { this.hush = undefined; clearTimeout(limit); u.onend = u.onerror = null; speechSynthesis.cancel(); done(); };
+        speechSynthesis.speak(u);
+      }
+    });
+    if (!this.over) this.set({ reading: false });
+  }
   setSave(on: boolean) { this.send({ t: "save", on }); }
   write(text: string, fix?: number) { this.send({ t: "write", text, fix }); }
   leave() { this.send({ t: "bye" }); this.end("left"); }
@@ -117,7 +141,7 @@ export class Call {
   away() { this.send({ t: "bye" }); }
   end(closed: Closed) {
     if (this.over) return;
-    this.over = true;
+    this.over = true; this.hush?.();
     for (const l of this.links.values()) l.drop();
     this.links.clear();
     const ws = this.ws; setTimeout(() => ws?.close(), 200);

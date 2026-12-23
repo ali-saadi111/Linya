@@ -8,3 +8,6 @@ next-env.d.ts
 .data
 
 .21st/
+voice/.venv
+__pycache__
+voice/voice.log
